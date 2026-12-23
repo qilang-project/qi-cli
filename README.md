@@ -1,17 +1,23 @@
-# Qi CLI
+# qi-cli
 
-`qi-cli` 是一个用 **奇语（Qi）**写的命令行框架，方向参考了 [spf13/cobra](https://github.com/spf13/cobra)：
+奇语（Qi）原生的**命令行应用框架**，设计参考 [spf13/cobra](https://github.com/spf13/cobra)，底层复用 `标准库.命令行`（clap）解析引擎，上层提供完整的命令树与生命周期钩子：
 
-- 命令树
-- 子命令
-- 局部参数
-- 持久参数（走 clap global，自动继承到子命令）
-- 自动帮助
+- 多级子命令树与自动帮助文本
+- 局部标志与全局持久标志（自动继承到子命令）
 - 前置 / 后置 / 持久前置 / 持久后置执行钩子
 
-底层参数解析继续复用 `标准库.命令行`，上层则提供更接近 Cobra 的命令组织方式。
+## 安装与引入
 
-> 📘 AI 辅助：本项目带 [`SKILL.md`](SKILL.md)，可作为 agent skill 安装，让 AI 助手准确生成 qi-cli 代码。
+在 `qi.toml` 中添加依赖：
+
+```toml
+[依赖]
+CLI = "https://github.com/qilang-project/qi-cli"
+```
+
+或使用包管理器：`qi 包 添加 CLI`。
+
+> AI 编程辅助：本项目附带 [`SKILL.md`](SKILL.md)，也可通过 `qilang-project/qi` 插件市场直接安装。
 
 ## 项目结构
 
