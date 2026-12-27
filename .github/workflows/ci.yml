@@ -20,13 +20,17 @@ jobs:
 
       - name: 准备工作区
         run: |
-          for repo in qi-test; do
+          for repo in qi-test qi-harness qi-web qi-graph qi-kv; do
             git clone --depth 1 "https://github.com/qilang-project/$repo.git" "../$repo"
           done
           cat > ../qi工作区.toml <<EOF
           [覆盖]
           CLI = "./$(basename "$PWD")"
           测试 = "./qi-test"
+          Harness = "./qi-harness"
+          Web = "./qi-web"
+          Graph = "./qi-graph"
+          KV = "./qi-kv"
           EOF
 
       - name: 测试
