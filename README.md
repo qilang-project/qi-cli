@@ -26,6 +26,8 @@ CLI = "https://github.com/qilang-project/qi-cli"
 - `构建.qi`：创建应用、命令、参数，以及命令树组装
 - `上下文.qi`：在处理函数里读取参数和标志
 - `执行.qi`：把命令树编译成原生命令行对象并完成分发
+- `链式.qi`：接收器链式 API 封装
+- `服务.qi`：跨平台后台常驻服务托管（macOS `launchd` / Linux `systemd`）与优雅停机辅助
 
 ## 核心 API
 
@@ -106,6 +108,27 @@ cargo run -q -p qi-compiler -- compile qi-cli/examples/工具箱.qi -o /tmp/qi_c
 | `待办.qi` | 持久 JSON 状态、字符串切分 | 添加 / 列表 / 完成 / 删除 / 清空 |
 | `系统信息.qi` | 操作系统 + 网络 + 加密组合 | 概览 / 环境 / 设置 / 网络 / 哈希字符串 |
 | `AI助手.qi` | 集成 qi-harness 调 DeepSeek，默认支持 MCP | 问 / 流 / 翻译 / 总结 / mcp |
+| `守护服务.qi` | 跨平台后台常驻服务管理（launchd / systemd）与优雅停机 | 运行 / 服务 安装·启动·停止·重启·状态·日志·卸载·配置 |
+
+### 后台常驻服务管理（`服务.qi`）
+
+一行 `.添加服务管理(守护)` 即可为任意 Qi CLI 挂载完整的 `服务`（别名 `service`）生命周期命令树（默认用户级免 `sudo`：macOS `~/Library/LaunchAgents`，Linux `~/.config/systemd/user`；需要系统级加 `.系统级(真)`）：
+
+```qi
+变量 守护 = CLI.创建服务("my-worker")
+    .简介("后台常驻任务")
+    .参数("运行")
+    .环境文件("/etc/my-worker.env")
+    .自动拉起(真)
+
+CLI.创建应用("my-worker")
+    .版本("1.0.0")
+    .添加命令(运行命令)
+    .添加服务管理(守护)   // 自动挂载：服务 安装/启动/停止/重启/状态/日志/卸载/配置
+    .执行()
+```
+
+前台长驻循环可配合 `CLI.运行常驻(步进回调)` 自动拦截 `SIGINT`/`SIGTERM` 优雅停机。
 
 跑 AI 示例需要先 `export QI_LLM_KEY=sk-...`。
 

@@ -1,0 +1,100 @@
+包 主程序
+
+导入 标准库.测试
+导入 标准库.文件
+导入 标准库.时间
+导入 CLI
+
+函数 断言含(全文: 字符串, 子串: 字符串, 说明: 字符串) {
+    测试.断言真(如果 全文.包含(子串) { 1 } 否则 { 0 }, 说明)
+}
+
+函数 入口() {
+    变量 戳 = 整数转字符串(时间.当前毫秒())
+    变量 临时目录 = "/tmp/qi_cli_svc_test_${戳}"
+    变量 _ = 文件.创建目录(临时目录)
+    变量 环文件 = "${临时目录}/app.env"
+    变量 _ = 文件.写入(环文件, "# 注释行\nexport API_TOKEN=\"tok&1<2>\"\nPLAIN_KEY=hello_world\n")
+
+    // 1. 链式构建服务配置
+    变量 守护 = CLI.创建服务("zhitou-listener")
+        .标签("app.superleo.zhitou.listener")
+        .简介("智投管家 SSE 实时事件监听")
+        .程序("/usr/local/bin/zhitou")
+        .参数("监听")
+        .参数("--模型")
+        .参数("flash")
+        .参数("--备注")
+        .参数("a b & c")
+        .工作目录("/opt/zhitou")
+        .环境文件(环文件)
+        .环境变量("LOG_LEVEL", "info")
+        .日志目录(临时目录)
+        .自动拉起(真)
+        .登录自启(真)
+        .重启间隔(7)
+
+    // 2. 路径推导（用户级 vs 系统级，macOS vs Linux）
+    变量 mac用户路径 = CLI.服务配置路径(守护, "macos")
+    断言含(mac用户路径, "Library/LaunchAgents/app.superleo.zhitou.listener.plist", "macOS 用户级 LaunchAgents 路径")
+    变量 linux用户路径 = CLI.服务配置路径(守护, "linux")
+    断言含(linux用户路径, ".config/systemd/user/zhitou-listener.service", "Linux 用户级 systemd 路径")
+
+    变量 系统守护 = CLI.创建服务("zhitou").系统级(真).程序("/opt/qiapps/zhitou/zhitou")
+    测试.断言相等_字符串(CLI.服务配置路径(系统守护, "macos"), "/Library/LaunchDaemons/com.qilang.zhitou.plist", "macOS 系统级路径")
+    测试.断言相等_字符串(CLI.服务配置路径(系统守护, "linux"), "/etc/systemd/system/zhitou.service", "Linux 系统级路径")
+
+    // 3. macOS launchd plist 生成与 XML 转义 + .env 合并
+    变量 plist = CLI.生成Launchd配置(守护)
+    断言含(plist, "<string>app.superleo.zhitou.listener</string>", "plist Label")
+    断言含(plist, "<string>/usr/local/bin/zhitou</string>", "plist 程序路径")
+    断言含(plist, "<string>a b &amp; c</string>", "plist XML 转义 &")
+    断言含(plist, "<key>API_TOKEN</key>", "plist 合并环境文件 export 键")
+    断言含(plist, "<string>tok&amp;1&lt;2&gt;</string>", "plist 合并环境文件并 XML 转义")
+    断言含(plist, "<key>LOG_LEVEL</key>", "plist 显式环境变量")
+    断言含(plist, "<key>KeepAlive</key>\n  <true/>", "plist KeepAlive")
+    断言含(plist, "<key>ThrottleInterval</key>\n  <integer>7</integer>", "plist ThrottleInterval")
+
+    // 4. Linux systemd unit 生成与参数引号转义
+    变量 unit = CLI.生成Systemd配置(守护)
+    断言含(unit, "Description=智投管家 SSE 实时事件监听", "systemd Description")
+    断言含(unit, "ExecStart=/usr/local/bin/zhitou 监听 --模型 flash --备注 \"a b & c\"", "systemd ExecStart 带空格参数加引号")
+    断言含(unit, "WorkingDirectory=/opt/zhitou", "systemd WorkingDirectory")
+    断言含(unit, "EnvironmentFile=-${环文件}", "systemd EnvironmentFile")
+    断言含(unit, "Environment=\"LOG_LEVEL=info\"", "systemd Environment")
+    断言含(unit, "Restart=always", "systemd Restart=always")
+    断言含(unit, "RestartSec=7", "systemd RestartSec")
+    断言含(unit, "WantedBy=default.target", "用户级 WantedBy=default.target")
+
+    变量 系统unit = CLI.生成Systemd配置(系统守护)
+    断言含(系统unit, "WantedBy=multi-user.target", "系统级 WantedBy=multi-user.target")
+
+    // 5. 日志末尾行读取（stdout + stderr）
+    变量 _ = 文件.写入("${临时目录}/stdout.log", "line1\nline2\nline3\nline4")
+    变量 _ = 文件.写入("${临时目录}/stderr.log", "err1\nerr2")
+    变量 读出 = CLI.读取服务日志(守护, 2, 假)
+    匹配 读出 {
+        成(文) => { 测试.断言相等_字符串(文, "line3\nline4", "读取 stdout 末尾 2 行") }
+        败(错) => { 测试.断言真(0, "读取 stdout 日志不应失败: ${错}") }
+    }
+    变量 读错 = CLI.读取服务日志(守护, 5, 真)
+    匹配 读错 {
+        成(文) => { 测试.断言相等_字符串(文, "err1\nerr2", "读取 stderr 全部行") }
+        败(错) => { 测试.断言真(0, "读取 stderr 日志不应失败: ${错}") }
+    }
+
+    // 6. 一行 .添加服务管理(守护) 自动挂载 8 个子命令
+    变量 应用值 = CLI.创建应用("zhitou")
+        .版本("1.0.0")
+        .添加服务管理(守护)
+    测试.断言相等_整数(应用值的命令列表.长度, 1, "挂入 1 个服务根命令")
+    测试.断言相等_字符串(应用值的命令列表[0].名称, "服务", "根命令名为 服务")
+    测试.断言相等_整数(应用值的命令列表[0].别名列表.长度, 1, "包含 service 别名")
+    测试.断言相等_字符串(应用值的命令列表[0].别名列表[0], "service", "别名为 service")
+    测试.断言相等_整数(应用值的命令列表[0].后代列表.长度, 8, "包含 8 个生命周期子命令")
+
+    // 清理临时测试文件
+    变量 _ = 文件.删除(环文件)
+    变量 _ = 文件.删除("${临时目录}/stdout.log")
+    变量 _ = 文件.删除("${临时目录}/stderr.log")
+}
