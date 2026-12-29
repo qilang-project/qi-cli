@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.1229.2] - 2026-12-29
+
+### Fixed
+- 修复 macOS `launchd` 服务重复执行 `安装服务` 时因旧服务异步卸载未完成导致 `Bootstrap failed: 5: Input/output error` 的问题：在重写 plist 前先对旧服务 `bootout` 并轮询等待清理完成，并在遇到瞬态错误码 5 时自动退避重试，使重装升级完全幂等。
+
 ## [2026.1229.1] - 2026-12-29
 
 ### Breaking Changes
